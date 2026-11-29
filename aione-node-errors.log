@@ -1,0 +1,4 @@
+[Sun Nov 29 23:43:25 2026] native call: Failed to evaluate input tokens (promptTokens=807, cacheMissIndex=284, contextWindow=4096)
+[Sun Nov 29 23:43:36 2026] native call: Failed to evaluate input tokens (promptTokens=807, cacheMissIndex=285, contextWindow=4096)
+[Sun Nov 29 23:43:46 2026] native call: Failed to evaluate input tokens
+[Sun Nov 29 23:45:29 2026] native call: Failed to evaluate input tokens (promptTokens=1339, cacheMissIndex=285, contextWindow=4096)

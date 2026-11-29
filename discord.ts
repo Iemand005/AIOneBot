@@ -141,6 +141,20 @@ client.on(Events.MessageCreate, async (message) => {
     return;
   }
 
+  const reference = message.reference;
+  if (reference?.type === 0 && reference.messageId && !wasMentioned) {
+    let replyingToSomeoneElse = true;
+
+    try {
+      const repliedTo = await message.channel.messages.fetch(reference.messageId);
+      replyingToSomeoneElse = Boolean(client.user && repliedTo.author.id !== client.user.id);
+    } catch {
+      replyingToSomeoneElse = true;
+    }
+
+    if (replyingToSomeoneElse) return;
+  }
+
   if (pingOnlyMode && !wasMentioned) return;
 
   if (!prompt) {
