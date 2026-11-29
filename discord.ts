@@ -41,7 +41,7 @@ client.on(Events.MessageCreate, async (message) => {
 
   if (!message.guild) {
     // This is a DM
-    await message.reply("Hey, you DMed me!");
+    // await message.reply("Hey, you DMed me!");
   }
 });
 
