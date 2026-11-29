@@ -1,5 +1,19 @@
-import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
+import { appendFile, mkdir } from "node:fs/promises";
+import { Client, Events, GatewayIntentBits, Partials, type Message } from "discord.js";
 import * as AIOne from "aione-js";
+
+const messageLogDir = "logs";
+const messageLogPath = `${messageLogDir}/messages.jsonl`;
+
+await mkdir(messageLogDir, { recursive: true });
+
+async function logMessage(message: Message) {
+  try {
+    await appendFile(messageLogPath, `${JSON.stringify(message.toJSON())}\n`);
+  } catch (error) {
+    console.error("Failed to log message:", error);
+  }
+}
 
 AIOne.setSystemPrompt("You're Foxyz. You're a silly fox :3 be silly. Speak English. Be smart.");
 
@@ -27,6 +41,8 @@ client.once(Events.ClientReady, client => {
 });
 
 client.on(Events.MessageCreate, async (message) => {
+  await logMessage(message);
+
   if (message.author.bot) return; // ignore bots, including itself
   if (!client.user || !message.mentions.users.has(client.user.id)) return;
 
