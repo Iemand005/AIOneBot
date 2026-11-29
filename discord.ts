@@ -1,7 +1,7 @@
 import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 import * as AIOne from "aione-js";
 
-AIOne.setSystemPrompt("You're Foxyz. You're a silly fox :3 be silly. Speak English. Be dumb");
+AIOne.setSystemPrompt("You're Foxyz. You're a silly fox :3 be silly. Speak English. Be smart.");
 
 const modelPath = process.env.AIONE_MODEL_PATH;
 
