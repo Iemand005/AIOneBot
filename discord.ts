@@ -28,14 +28,23 @@ client.once(Events.ClientReady, client => {
 
 client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot) return; // ignore bots, including itself
+  if (!client.user || !message.mentions.users.has(client.user.id)) return;
+
+  const prompt = message.content.replace(/<@!?\d+>/g, "").trim();
+  if (!prompt) {
+    await message.reply("Ping me with a prompt and I'll generate something.");
+    return;
+  }
 
   if (!AIOne.isLoaded()) {
     await message.reply("AIOne has no model loaded. Set AIONE_MODEL_PATH and restart the bot.");
     return;
   }
 
+  await message.channel.sendTyping();
+
   try {
-    const response = AIOne.generate(message.content, 128);
+    const response = AIOne.generate(prompt, 128);
     await message.reply(response.slice(0, 2000) || "(no output)");
   } catch (error) {
     await message.reply(`AIOne error: ${error instanceof Error ? error.message : String(error)}`);
