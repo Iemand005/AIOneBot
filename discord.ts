@@ -10,8 +10,6 @@ if (modelPath) {
   console.log("AIONE_MODEL_PATH is not set; set it to a GGUF model path to enable generation.");
 }
 
-console.log(`AIOne: ${AIOne.hello()}`);
-
 const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
@@ -28,11 +26,6 @@ client.once(Events.ClientReady, client => {
 
 client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot) return; // ignore bots, including itself
-
-  if (message.content === "!hello") {
-    await message.reply(AIOne.hello());
-    return;
-  }
 
   if (!AIOne.isLoaded()) {
     await message.reply("AIOne has no model loaded. Set AIONE_MODEL_PATH and restart the bot.");
