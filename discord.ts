@@ -1,5 +1,5 @@
 import { Client, Events, GatewayIntentBits } from "discord.js";
-import * from "aione-js/build/Release/AIOneNode.node"
+import * from "aione-js/build/Release/AIOneNode.node" as AnimationEffect
 
 const client = new Client({
   intents: [
