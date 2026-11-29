@@ -64,7 +64,20 @@ client.on(Events.MessageCreate, async (message) => {
 
   try {
     const response = AIOne.generate(prompt, 128);
-    await message.reply(response.slice(0, 2000) || "(no output)");
+
+    if (pingOnlyMode) {
+      await message.reply(response.slice(0, 2000) || "(no output)");
+    } else {
+      const lines = response.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+
+      for (const line of lines) {
+        await message.reply(line.slice(0, 2000));
+      }
+
+      if (lines.length === 0) {
+        await message.reply("(no output)");
+      }
+    }
   } catch (error) {
     await message.reply(`AIOne error: ${error instanceof Error ? error.message : String(error)}`);
   }
