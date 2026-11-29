@@ -4,6 +4,9 @@ import AIOne from "aione-js";
 
 const messageLogDir = "logs";
 const messageLogPath = `${messageLogDir}/messages.jsonl`;
+const pingOnlyMode = process.env.AIONE_BOT_MODE === "ping-only";
+
+console.log(`Bot mode: ${pingOnlyMode ? "ping-only" : "normal"}`);
 
 await mkdir(messageLogDir, { recursive: true });
 
@@ -44,11 +47,11 @@ client.on(Events.MessageCreate, async (message) => {
   await logMessage(message);
 
   if (message.author.bot) return; // ignore bots, including itself
-  if (!client.user || !message.mentions.users.has(client.user.id)) return;
+  if (pingOnlyMode && (!client.user || !message.mentions.users.has(client.user.id))) return;
 
   const prompt = message.content.replace(/<@!?\d+>/g, "").trim();
   if (!prompt) {
-    await message.reply("Ping me with a prompt and I'll generate something.");
+    await message.reply(pingOnlyMode ? "Ping me with a prompt and I'll generate something." : "Send me a prompt and I'll generate something.");
     return;
   }
 
