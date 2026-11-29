@@ -15,9 +15,9 @@ client.once(Events.ClientReady, client => {
   console.log(`Logged in as ${client.user.tag}`);
 });
 
-client.on(Events.MessageCreate, (message) => {
+client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot) return; // ignore bots, including itself
-  message.reply("ok");
+  await message.reply("ok");
 
   if (!message.guild) {
     // This is a DM
