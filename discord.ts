@@ -1,6 +1,6 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import { Client, Events, GatewayIntentBits, Partials, type Message } from "discord.js";
-import * as AIOne from "aione-js";
+import AIOne from "aione-js";
 
 const messageLogDir = "logs";
 const messageLogPath = `${messageLogDir}/messages.jsonl`;
