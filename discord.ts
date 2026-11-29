@@ -182,7 +182,7 @@ client.on(Events.MessageCreate, async (message) => {
 
   try {
     const history = historyByChannel.get(message.channelId) ?? [];
-    const contextualPrompt = formatUserPrompt(message, prompt);
+    const contextualPrompt = formatUserPrompt(message, prompt, repliedTo);
     const chatMessages: ChatMessage[] = [...history, { role: "user", content: contextualPrompt }];
     const rawResponse = stripReasoning(AIOne.generateChatWithReasoning(chatMessages, 128).output);
     const response = collapseRepeatedLines(rawResponse) || fallbackResponse(prompt);
