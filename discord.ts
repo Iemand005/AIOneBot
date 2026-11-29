@@ -1,5 +1,16 @@
 import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
-// import * from "aione-js/build/Release/AIOneNode.node" as AIOne;
+// import * as AIOne from "aione-js";
+
+const modelPath = process.env.AIONE_MODEL_PATH;
+
+if (modelPath) {
+  AIOne.loadModel(modelPath);
+  console.log(`Loaded AIOne model from ${modelPath}`);
+} else {
+  console.log("AIONE_MODEL_PATH is not set; set it to a GGUF model path to enable generation.");
+}
+
+console.log(`AIOne: ${AIOne.hello()}`);
 
 const client = new Client({
   intents: [
