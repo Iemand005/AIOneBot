@@ -1,10 +1,12 @@
 import { appendFile, mkdir } from "node:fs/promises";
 import { Client, Events, GatewayIntentBits, Partials, type Message } from "discord.js";
-import AIOne from "aione-js";
+import AIOne, { type ChatMessage } from "aione-js";
 
 const messageLogDir = "logs";
 const messageLogPath = `${messageLogDir}/messages.jsonl`;
 const pingOnlyMode = process.env.AIONE_BOT_MODE === "ping-only";
+const historyByChannel = new Map<string, ChatMessage[]>();
+const maxHistoryMessages = 20;
 
 console.log(`Bot mode: ${pingOnlyMode ? "ping-only" : "normal"}`);
 
@@ -76,7 +78,14 @@ client.on(Events.MessageCreate, async (message) => {
   await message.channel.sendTyping();
 
   try {
-    const response = AIOne.generate(prompt, 128);
+    const history = historyByChannel.get(message.channelId) ?? [];
+    const chatMessages: ChatMessage[] = [...history, { role: "user", content: prompt }];
+    const response = AIOne.generateChat(chatMessages, 128);
+
+    historyByChannel.set(
+      message.channelId,
+      [...chatMessages, { role: "assistant", content: response }].slice(-maxHistoryMessages)
+    );
 
     if (pingOnlyMode) {
       await sendMessage(response.slice(0, 2000) || "(no output)");
