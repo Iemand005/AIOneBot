@@ -1,4 +1,4 @@
-import { Client, Events, GatewayIntentBits } from "discord.js";
+import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
 import * from "aione-js/build/Release/AIOneNode.node" as AIOne;
 
 const client = new Client({
@@ -8,6 +8,7 @@ const client = new Client({
     GatewayIntentBits.MessageContent,
 	GatewayIntentBits.DirectMessages
   ],
+  partials: [Partials.Channel],
 });
 
 client.once(Events.ClientReady, client => {
