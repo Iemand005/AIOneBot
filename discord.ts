@@ -1,5 +1,5 @@
 import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
-// import * as AIOne from "aione-js";
+import * as AIOne from "aione-js";
 
 const modelPath = process.env.AIONE_MODEL_PATH;
 
