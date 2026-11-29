@@ -176,24 +176,8 @@ client.on(Events.MessageCreate, async (message) => {
     const updatedHistory: ChatMessage[] = [...chatMessages, { role: "assistant", content: response }];
     historyByChannel.set(message.channelId, updatedHistory.slice(-maxHistoryMessages));
 
-    if (pingOnlyMode) {
-      await sendMessage(response.slice(0, 2000) || "(no output)");
-    } else {
-      const lines = response.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-
-      if (lines.length === 0) {
-        await sendMessage("(no output)");
-      } else {
-        const limitedLines = lines.slice(0, maxMessagesPerTurn);
-
-        if (lines.length > maxMessagesPerTurn)
-          limitedLines[maxMessagesPerTurn - 1] = `${limitedLines[maxMessagesPerTurn - 1]}…`;
-
-        for (const line of limitedLines) {
-          await sendMessage(line.slice(0, 2000));
-        }
-      }
-    }
+    const messageContent = response.length > 2000 ? `${response.slice(0, 1999)}…` : response;
+    await sendMessage(messageContent);
   } catch (error) {
     await sendMessage(`AIOne error: ${error instanceof Error ? error.message : String(error)}`);
   }
