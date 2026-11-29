@@ -47,16 +47,29 @@ client.on(Events.MessageCreate, async (message) => {
   await logMessage(message);
 
   if (message.author.bot) return; // ignore bots, including itself
-  if (pingOnlyMode && (!client.user || !message.mentions.users.has(client.user.id))) return;
+
+  const wasMentioned = Boolean(client.user && message.mentions.users.has(client.user.id));
+  if (pingOnlyMode && !wasMentioned) return;
+
+  let repliedToPing = false;
+  async function sendMessage(content: string) {
+    if (wasMentioned && !repliedToPing) {
+      repliedToPing = true;
+      await message.reply(content);
+      return;
+    }
+
+    await message.channel.send(content);
+  }
 
   const prompt = message.content.replace(/<@!?\d+>/g, "").trim();
   if (!prompt) {
-    await message.reply(pingOnlyMode ? "Ping me with a prompt and I'll generate something." : "Send me a prompt and I'll generate something.");
+    await sendMessage(pingOnlyMode ? "Ping me with a prompt and I'll generate something." : "Send me a prompt and I'll generate something.");
     return;
   }
 
   if (!AIOne.isLoaded()) {
-    await message.reply("AIOne has no model loaded. Set AIONE_MODEL_PATH and restart the bot.");
+    await sendMessage("AIOne has no model loaded. Set AIONE_MODEL_PATH and restart the bot.");
     return;
   }
 
@@ -66,20 +79,20 @@ client.on(Events.MessageCreate, async (message) => {
     const response = AIOne.generate(prompt, 128);
 
     if (pingOnlyMode) {
-      await message.reply(response.slice(0, 2000) || "(no output)");
+      await sendMessage(response.slice(0, 2000) || "(no output)");
     } else {
       const lines = response.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
 
       for (const line of lines) {
-        await message.reply(line.slice(0, 2000));
+        await sendMessage(line.slice(0, 2000));
       }
 
       if (lines.length === 0) {
-        await message.reply("(no output)");
+        await sendMessage("(no output)");
       }
     }
   } catch (error) {
-    await message.reply(`AIOne error: ${error instanceof Error ? error.message : String(error)}`);
+    await sendMessage(`AIOne error: ${error instanceof Error ? error.message : String(error)}`);
   }
 
   if (!message.guild) {
