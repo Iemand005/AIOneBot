@@ -60,10 +60,19 @@ function collapseRepeatedLines(text: string) {
     .join("\n");
 }
 
-function formatUserPrompt(message: Message, prompt: string) {
+function formatUserPrompt(message: Message, prompt: string, repliedTo?: Message | null) {
   const sender = message.member?.displayName ?? message.author.displayName ?? message.author.username;
   const timestamp = message.createdAt.toISOString();
-  return `[${timestamp}] ${sender} (${message.author.id}): ${prompt}`;
+  let replyContext = "";
+
+  if (repliedTo) {
+    const replySender = repliedTo.member?.displayName ?? repliedTo.author.displayName ?? repliedTo.author.username;
+    const replyTimestamp = repliedTo.createdAt.toISOString();
+    const replyContent = repliedTo.content.trim() || "(no text)";
+    replyContext = `\n(replying to ${replySender} at ${replyTimestamp}: ${replyContent.slice(0, 1000)})`;
+  }
+
+  return `[${timestamp}] ${sender} (${message.author.id}): ${prompt}${replyContext}`;
 }
 
 function fallbackResponse(prompt: string) {
@@ -142,16 +151,18 @@ client.on(Events.MessageCreate, async (message) => {
   }
 
   const reference = message.reference;
-  if (reference?.type === 0 && reference.messageId && !wasMentioned) {
-    let replyingToSomeoneElse = true;
+  let repliedTo: Message | null = null;
 
+  if (reference?.type === 0 && reference.messageId) {
     try {
-      const repliedTo = await message.channel.messages.fetch(reference.messageId);
-      replyingToSomeoneElse = Boolean(client.user && repliedTo.author.id !== client.user.id);
+      repliedTo = await message.channel.messages.fetch(reference.messageId);
     } catch {
-      replyingToSomeoneElse = true;
+      repliedTo = null;
     }
+  }
 
+  if (reference?.type === 0 && reference.messageId && !wasMentioned) {
+    const replyingToSomeoneElse = !repliedTo || Boolean(client.user && repliedTo.author.id !== client.user.id);
     if (replyingToSomeoneElse) return;
   }
 
