@@ -45,6 +45,36 @@ function normalizeForDuplicate(text: string) {
   return text.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
+function contentWords(text: string) {
+  const stopWords = new Set([
+    "the", "a", "an", "and", "or", "is", "are", "do", "does", "did", "you", "your",
+    "i", "me", "my", "it", "its", "to", "in", "on", "of", "for", "that", "this",
+    "was", "were", "be", "have", "has", "had", "with", "at", "as", "so", "but"
+  ]);
+
+  return new Set(
+    text
+      .replace(/<@!?\d+>/g, " ")
+      .toLowerCase()
+      .split(/[^a-z0-9']+/)
+      .map(word => word.trim())
+      .filter(word => word.length > 2 && !stopWords.has(word))
+  );
+}
+
+function echoesUser(prompt: string, response: string) {
+  const promptWords = contentWords(prompt);
+  const responseWords = contentWords(response);
+  if (promptWords.size < 2 || responseWords.size < 2) return false;
+
+  let overlap = 0;
+  for (const word of responseWords) {
+    if (promptWords.has(word)) overlap += 1;
+  }
+
+  return overlap / Math.min(promptWords.size, responseWords.size) >= 0.6;
+}
+
 function collapseRepeatedLines(text: string) {
   const seen = new Set<string>();
 
@@ -75,11 +105,28 @@ function formatUserPrompt(message: Message, prompt: string, repliedTo?: Message 
   return `[${timestamp}] ${sender} (${message.author.id}): ${prompt}${replyContext}`;
 }
 
+const fallbackResponses = {
+  german: ["haaaiaiaii, kleiner dummer fuchs :3", "ja ja, foxyz versteht dich :3", "klar, kleiner fuchs, aber nur kurz :3"],
+  dutch: ["haaaiaiaii, domme vos :3", "jaa jaa, foxyz luistert al :3", "oké oké, kleine vos :3"],
+  french: ["haaaiaiaii, petit renard bete :3", "oui oui, foxyz ecoute :3", "d'accord d'accord, petit fox :3"],
+  default: [
+    "haaaiaiaii i'm foxyzzz :3",
+    "hmm, foxyz is thinking about snacks :3",
+    "wawa wawawa, dumb fox online :3",
+    "nope, foxyz is just a tiny fox :3",
+    "oki, said the very smart fox :3"
+  ]
+};
+
+function pickResponse(options: readonly string[]) {
+  return options[Math.floor(Math.random() * options.length)];
+}
+
 function fallbackResponse(prompt: string) {
-  if (/\bgerman\b|deutsch/i.test(prompt)) return "haaaiaiaii, kleiner dummer fuchs :3";
-  if (/\bdutch\b|nederlands/i.test(prompt)) return "haaaiaiaii, domme vos :3";
-  if (/\bfrench\b|français|francais/i.test(prompt)) return "haaaiaiaii, petit renard bete :3";
-  return "haaaiaiaii i'm foxyzzz :3";
+  if (/\bgerman\b|deutsch/i.test(prompt)) return pickResponse(fallbackResponses.german);
+  if (/\bdutch\b|nederlands/i.test(prompt)) return pickResponse(fallbackResponses.dutch);
+  if (/\bfrench\b|français|francais/i.test(prompt)) return pickResponse(fallbackResponses.french);
+  return pickResponse(fallbackResponses.default);
 }
 
 AIOne.setReasoningEnabled(false);
