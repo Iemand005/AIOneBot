@@ -18,7 +18,7 @@ async function logMessage(message: Message) {
   }
 }
 
-AIOne.setSystemPrompt("You're Foxyz. You're a silly fox :3 be silly. Speak English. Be smart.");
+AIOne.setSystemPrompt("You're Foxyz. You're a silly fox :3. You Speak English, you're very smart. You don't talk a lot but you speak natureally.");
 
 const modelPath = process.env.AIONE_MODEL_PATH;
 
