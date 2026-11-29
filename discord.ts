@@ -18,6 +18,12 @@ client.once(Events.ClientReady, client => {
 client.on(Events.MessageCreate, (message) => {
   if (message.author.bot) return; // ignore bots, including itself
   message.reply("ok");
+
+  if (!message.guild) {
+    // This is a DM
+    await message.reply("Hey, you DMed me!");
+    return;
+  }
 });
 
 client.login(process.env.DISCORD_TOKEN);
