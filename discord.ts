@@ -82,10 +82,8 @@ client.on(Events.MessageCreate, async (message) => {
     const chatMessages: ChatMessage[] = [...history, { role: "user", content: prompt }];
     const response = AIOne.generateChat(chatMessages, 128);
 
-    historyByChannel.set(
-      message.channelId,
-      [...chatMessages, { role: "assistant", content: response }].slice(-maxHistoryMessages)
-    );
+    const updatedHistory: ChatMessage[] = [...chatMessages, { role: "assistant", content: response }];
+    historyByChannel.set(message.channelId, updatedHistory.slice(-maxHistoryMessages));
 
     if (pingOnlyMode) {
       await sendMessage(response.slice(0, 2000) || "(no output)");
