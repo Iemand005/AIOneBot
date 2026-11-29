@@ -28,13 +28,30 @@ client.once(Events.ClientReady, client => {
 
 client.on(Events.MessageCreate, async (message) => {
   if (message.author.bot) return; // ignore bots, including itself
-  await message.reply("ok");
+
+  if (message.content === "!hello") {
+    await message.reply(AIOne.hello());
+    return;
+  }
+
+  if (!AIOne.isLoaded()) {
+    await message.reply("AIOne has no model loaded. Set AIONE_MODEL_PATH and restart the bot.");
+    return;
+  }
+
+  try {
+    const response = AIOne.generate(message.content, 128);
+    await message.reply(response.slice(0, 2000) || "(no output)");
+  } catch (error) {
+    await message.reply(`AIOne error: ${error instanceof Error ? error.message : String(error)}`);
+  }
 
   if (!message.guild) {
     // This is a DM
     await message.reply("Hey, you DMed me!");
-    return;
   }
 });
+
+process.on("beforeExit", () => AIOne.unloadModel());
 
 client.login(process.env.DISCORD_TOKEN);
