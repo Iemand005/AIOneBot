@@ -7,6 +7,7 @@ const messageLogPath = `${messageLogDir}/messages.jsonl`;
 const pingOnlyMode = process.env.AIONE_BOT_MODE === "ping-only";
 const historyByChannel = new Map<string, ChatMessage[]>();
 const maxHistoryMessages = 20;
+const maxMessagesPerTurn = 5;
 
 console.log(`Bot mode: ${pingOnlyMode ? "ping-only" : "normal"}`);
 
