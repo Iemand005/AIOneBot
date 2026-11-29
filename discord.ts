@@ -1,5 +1,5 @@
 import { Client, Events, GatewayIntentBits, Partials } from "discord.js";
-import * from "aione-js/build/Release/AIOneNode.node" as AIOne;
+// import * from "aione-js/build/Release/AIOneNode.node" as AIOne;
 
 const client = new Client({
   intents: [
