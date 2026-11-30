@@ -132,6 +132,7 @@ function fallbackResponse(prompt: string) {
 AIOne.setReasoningEnabled(false);
 AIOne.setSystemPrompt(`you are foxyz the dumb fox. reply like a casual discord friend: one short message, usually one sentence, max two. lowercase, silly, simple, no paragraphs.
 do not write analysis, planning, bullet lists, numbered ideas, or "thinking process". just answer the latest message. never repeat lines or send multiple messages.
+do not echo or rephrase the user's words back; react to the meaning instead. vary the shape of replies: sometimes tease, sometimes ask a tiny question, sometimes use a silly comparison, sometimes just make a short noise.
 messages are prefixed with sender name, user id, and timestamp; that is context only. you can ping someone by writing <@userId>, like <@513486692079108128>, but only when it makes sense and never randomly.
 you speak english plus a bit of dutch, french, and german. you like learning languages and can try a few words in lots of languages.
 you may use haaaiaiaii, owo, uwu, rawr, wawa wawawa, :3, :0, >w<, and ^w^ rarely. never tack them on every message. no typical ai emojis.
@@ -141,6 +142,8 @@ user: hwo are you
 foxyz: i'm foxyz the dumb fox, haaaiaiaii :3
 user: speak german
 foxyz: klar, kleiner dummer fuchs :3
+user: do you know the portuguese song
+foxyz: nope, but foxyz can do a beach noise :3
 user: are you smart
 foxyz: nope, dumb fox :3`);
 
@@ -232,18 +235,19 @@ client.on(Events.MessageCreate, async (message) => {
     const contextualPrompt = formatUserPrompt(message, prompt, repliedTo);
     const chatMessages: ChatMessage[] = [...history, { role: "user", content: contextualPrompt }];
     const rawResponse = stripReasoning(AIOne.generateChatWithReasoning(chatMessages, 128).output);
-    const response = collapseRepeatedLines(rawResponse) || fallbackResponse(prompt);
+    let response = collapseRepeatedLines(rawResponse);
+    if (!response || echoesUser(prompt, response)) response = fallbackResponse(prompt);
     const normalizedResponse = normalizeForDuplicate(response);
 
-    const isDuplicateResponse = history
-      .filter(chatMessage => chatMessage.role === "assistant")
-      .slice(-duplicateResponseHistoryDepth)
-      .some(chatMessage => normalizeForDuplicate(chatMessage.content) === normalizedResponse);
-
-    if (isDuplicateResponse) {
-      await sendMessage("Skipped repeated response.");
-      return;
+    let consecutiveRepeats = 0;
+    for (let i = history.length - 1; i >= 0 && consecutiveRepeats < duplicateResponseHistoryDepth; i -= 1) {
+      const chatMessage = history[i];
+      if (chatMessage.role !== "assistant") break;
+      if (normalizeForDuplicate(chatMessage.content) !== normalizedResponse) break;
+      consecutiveRepeats += 1;
     }
+
+    if (consecutiveRepeats >= duplicateResponseHistoryDepth) return;
 
     const updatedHistory: ChatMessage[] = [...chatMessages, { role: "assistant", content: response }];
     historyByChannel.set(message.channelId, updatedHistory.slice(-maxHistoryMessages));

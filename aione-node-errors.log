@@ -3,3 +3,9 @@
 [Sun Nov 29 23:43:46 2026] native call: Failed to evaluate input tokens
 [Sun Nov 29 23:45:29 2026] native call: Failed to evaluate input tokens (promptTokens=1339, cacheMissIndex=285, contextWindow=4096)
 [Sun Nov 29 23:49:01 2026] native call: Failed to evaluate input tokens
+[Mon Nov 30 00:02:39 2026] native call: Failed to evaluate input tokens (promptTokens=807, cacheMissIndex=404, contextWindow=4096) (decodeResult=1)
+[Mon Nov 30 00:02:58 2026] native call: Failed to evaluate input tokens (promptTokens=813, cacheMissIndex=403, contextWindow=4096) (decodeResult=1)
+[Mon Nov 30 00:08:19 2026] native call: Failed to evaluate input tokens
+[Mon Nov 30 00:08:29 2026] native call: Failed to evaluate input tokens
+[Mon Nov 30 00:15:10 2026] native call: Failed to evaluate input tokens (promptTokens=888, cacheMissIndex=400, contextWindow=4096) (decodeResult=1)
+[Mon Nov 30 00:20:19 2026] native call: Failed to evaluate input tokens (generationDecodeResult=1)
