@@ -156,6 +156,12 @@ const modelPath = process.env.AIONE_MODEL_PATH;
 if (modelPath) {
   AIOne.loadModel(modelPath);
   console.log(`Loaded AIOne model from ${modelPath}`);
+
+  try {
+    console.log(`GPU device: ${AIOne.getGPUDeviceName()}`);
+  } catch (error) {
+    console.warn("Unable to query GPU device:", error);
+  }
 } else {
   console.log("AIONE_MODEL_PATH is not set; set it to a GGUF model path to enable generation.");
 }
