@@ -154,7 +154,10 @@ console.log(`Using backend: ${backend}`);
 const modelPath = process.env.AIONE_MODEL_PATH;
 
 if (modelPath) {
-  AIOne.loadModel(modelPath);
+  const gpuLayers = Number(process.env.AIONE_GPU_LAYERS ?? "-1");
+  const contextLength = Number(process.env.AIONE_CONTEXT_LENGTH ?? "4096");
+
+  AIOne.loadModel(modelPath, { gpuLayers, contextLength });
   console.log(`Loaded AIOne model from ${modelPath}`);
 
   try {
