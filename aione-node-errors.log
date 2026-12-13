@@ -9,3 +9,8 @@
 [Mon Nov 30 00:08:29 2026] native call: Failed to evaluate input tokens
 [Mon Nov 30 00:15:10 2026] native call: Failed to evaluate input tokens (promptTokens=888, cacheMissIndex=400, contextWindow=4096) (decodeResult=1)
 [Mon Nov 30 00:20:19 2026] native call: Failed to evaluate input tokens (generationDecodeResult=1)
+[Sun Dec 13 01:42:18 2026] native call: Failed to load model
+[Sun Dec 13 01:42:38 2026] native call: Failed to load model
+[Sun Dec 13 01:43:00 2026] native call: Failed to load model
+[Sun Dec 13 01:43:32 2026] native call: Failed to load model
+[Sun Dec 13 01:44:12 2026] native call: Failed to load model

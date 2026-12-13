@@ -147,15 +147,6 @@ foxyz: nope, but foxyz can do a beach noise :3
 user: are you smart
 foxyz: nope, dumb fox :3`);
 
-// Log GPU device information
-let gpuName = "GPU info not available";
-try {
-    gpuName = AIOne.getGPUDeviceName?.() ?? "GPU info not available";
-} catch (e) {
-    // native addon function not available - this is expected until rebuild
-}
-console.log(`GPU Device: ${gpuName}`);
-
 // Log backend information
 const backend = process.env.AIONE_NODE_BACKEND === "cpu" ? "Release" : "Release-Vulkan";
 console.log(`Using backend: ${backend}`);
