@@ -1,11 +1,15 @@
 import { appendFile, mkdir } from "node:fs/promises";
-import { Client, Events, GatewayIntentBits, Partials, type Message } from "discord.js";
+import { Client, Events, GatewayIntentBits, Partials, type Guild, type Message } from "discord.js";
 import AIOne, { type ChatMessage } from "aione-js";
 
 const messageLogDir = "logs";
 const messageLogPath = `${messageLogDir}/messages.jsonl`;
 const pingOnlyMode = process.env.AIONE_BOT_MODE === "ping-only";
 const debug = process.env.AIONE_DEBUG === "1";
+const maxEmojisInPrompt = (() => {
+  const parsed = Number(process.env.AIONE_EMOJI_LIMIT ?? "20");
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 20;
+})();
 const historyByChannel = new Map<string, ChatMessage[]>();
 const maxHistoryMessages = 20;
 const duplicateResponseHistoryDepth = 3;
@@ -27,6 +31,70 @@ function channelLabel(message: Message) {
     return `${message.guild.name}${name ? `/#${name}` : ""} (${message.channelId})`;
   }
   return `DM (${message.channelId})`;
+}
+
+interface GuildEmojiInfo {
+  /** Extra system-prompt lines describing the server's custom emojis. */
+  prompt: string;
+  /** lowercase emoji name -> real Discord token (<:name:id> / <a:name:id>). */
+  byName: Map<string, string>;
+}
+
+const emojiInfoCache = new Map<string, Promise<GuildEmojiInfo>>();
+
+/**
+ * Loads the custom emojis available in a guild and builds both a prompt
+ * section and a shortcode map. The model only has to write `:name:` — the
+ * exact `<:name:id>` token is substituted after generation, which is far more
+ * reliable than asking a model to copy 19-digit IDs.
+ */
+async function getGuildEmojiInfo(guild: Guild | null): Promise<GuildEmojiInfo> {
+  if (!guild) return { prompt: "", byName: new Map() };
+
+  const cached = emojiInfoCache.get(guild.id);
+  if (cached) return cached;
+
+  const pending = (async () => {
+    let emojis = [...guild.emojis.cache.values()];
+
+    try {
+      emojis = [...(await guild.emojis.fetch()).values()];
+    } catch (error) {
+      if (debug) {
+        log(`[emoji] fetch failed for ${guild.name}: ${error instanceof Error ? error.message : String(error)}; using cached list`);
+      }
+    }
+
+    const usable = emojis
+      .filter(emoji => emoji.available !== false)
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const selected = usable.slice(0, maxEmojisInPrompt);
+    const byName = new Map<string, string>();
+
+    for (const emoji of selected) {
+      byName.set(emoji.name.toLowerCase(), emoji.toString());
+    }
+
+    const prompt = selected.length === 0
+      ? ""
+      : `\ncustom emojis available in this server (optional; use at most one per message, only when it fits): ${selected.map(emoji => `:${emoji.name}:`).join(", ")}\nto use one, write its shortcode exactly, like :${selected[0].name}:, and it will be turned into the real emoji. never invent emoji names or use shortcodes not in this list.`;
+
+    log(`[emoji] ${guild.name}: loaded ${selected.length}/${usable.length} custom emoji(s) into the prompt`);
+
+    return { prompt, byName };
+  })();
+
+  emojiInfoCache.set(guild.id, pending);
+  return pending;
+}
+
+/** Turns `:name:` shortcodes into real Discord emoji tokens for this guild. */
+function applyEmojiShortcodes(text: string, byName: Map<string, string>) {
+  if (byName.size === 0) return text;
+
+  return text.replace(/:([a-zA-Z0-9_~]+):/g, (match, name: string) => {
+    return byName.get(name.toLowerCase()) ?? match;
+  });
 }
 
 log(`[startup] mode=${pingOnlyMode ? "ping-only" : "normal"} debug=${debug} messageLog=${messageLogPath}`);
@@ -161,7 +229,7 @@ function fallbackResponse(prompt: string) {
 }
 
 AIOne.setReasoningEnabled(false);
-AIOne.setSystemPrompt(`you are foxyz the dumb fox. reply like a casual discord friend: one short message, usually one sentence, max two. lowercase, silly, simple, no paragraphs.
+const baseSystemPrompt = `you are foxyz the dumb fox. reply like a casual discord friend: one short message, usually one sentence, max two. lowercase, silly, simple, no paragraphs.
 do not write analysis, planning, bullet lists, numbered ideas, or "thinking process". just answer the latest message. never repeat lines or send multiple messages.
 do not echo or rephrase the user's words back; react to the meaning instead. vary the shape of replies: sometimes tease, sometimes ask a tiny question, sometimes use a silly comparison, sometimes just make a short noise.
 messages are prefixed with sender name, user id, and timestamp; that is context only. you can ping someone by writing <@userId>, like <@513486692079108128>, but only when it makes sense and never randomly.
@@ -173,7 +241,14 @@ style examples (copy the vibe, not the exact words; all english unless the perso
 someone asks how you are -> i'm foxyz the dumb fox, haaaiaiaii :3
 someone asks about a portuguese song -> nope, but foxyz can do a beach noise :3
 someone asks if you're smart -> nope, dumb fox :3
-someone asks you to speak german -> klar, kleiner dummer fuchs :3`);
+someone asks you to speak german -> klar, kleiner dummer fuchs :3`;
+
+/** Base prompt plus any guild-specific section (currently custom emojis). */
+function buildSystemPrompt(emojiSection: string) {
+  return `${baseSystemPrompt}${emojiSection}`;
+}
+
+AIOne.setSystemPrompt(baseSystemPrompt);
 
 // Log backend information
 const backend = process.env.AIONE_NODE_BACKEND === "cpu" ? "Release" : "Release-Vulkan";
@@ -315,8 +390,11 @@ client.on(Events.MessageCreate, async (message) => {
     return;
   }
 
+  const emojiInfo = await getGuildEmojiInfo(message.guild);
+  AIOne.setSystemPrompt(buildSystemPrompt(emojiInfo.prompt));
+
   const history = historyByChannel.get(message.channelId) ?? [];
-  log(`[gen] start in ${where}: history=${history.length} message(s), maxTokens=128`);
+  log(`[gen] start in ${where}: history=${history.length} message(s), emojis=${emojiInfo.byName.size}, maxTokens=128`);
 
   await message.channel.sendTyping();
 
@@ -345,6 +423,8 @@ client.on(Events.MessageCreate, async (message) => {
       response = fallbackResponse(prompt);
       log(`[gen] using fallback (${fallbackReason}): "${preview(response)}"`);
     }
+
+    response = applyEmojiShortcodes(response, emojiInfo.byName);
 
     const normalizedResponse = normalizeForDuplicate(response);
 
