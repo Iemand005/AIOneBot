@@ -5,11 +5,31 @@ import AIOne, { type ChatMessage } from "aione-js";
 const messageLogDir = "logs";
 const messageLogPath = `${messageLogDir}/messages.jsonl`;
 const pingOnlyMode = process.env.AIONE_BOT_MODE === "ping-only";
+const debug = process.env.AIONE_DEBUG === "1";
 const historyByChannel = new Map<string, ChatMessage[]>();
 const maxHistoryMessages = 20;
 const duplicateResponseHistoryDepth = 3;
 
-console.log(`Bot mode: ${pingOnlyMode ? "ping-only" : "normal"}`);
+function log(...args: unknown[]) {
+  console.log(`[${new Date().toISOString()}]`, ...args);
+}
+
+/** One-line, length-capped preview of text for log output. */
+function preview(text: string, max = 120) {
+  const oneLine = text.replace(/\s+/g, " ").trim();
+  return oneLine.length > max ? `${oneLine.slice(0, max)}…` : oneLine;
+}
+
+/** Human-readable location for a message: guild/#channel or DM. */
+function channelLabel(message: Message) {
+  const name = (message.channel as { name?: string }).name;
+  if (message.guild) {
+    return `${message.guild.name}${name ? `/#${name}` : ""} (${message.channelId})`;
+  }
+  return `DM (${message.channelId})`;
+}
+
+log(`[startup] mode=${pingOnlyMode ? "ping-only" : "normal"} debug=${debug} messageLog=${messageLogPath}`);
 
 await mkdir(messageLogDir, { recursive: true });
 
@@ -157,7 +177,7 @@ someone asks you to speak german -> klar, kleiner dummer fuchs :3`);
 
 // Log backend information
 const backend = process.env.AIONE_NODE_BACKEND === "cpu" ? "Release" : "Release-Vulkan";
-console.log(`Using backend: ${backend}`);
+log(`[model] backend=${backend}`);
 
 const modelPath = process.env.AIONE_MODEL_PATH;
 
@@ -165,16 +185,26 @@ if (modelPath) {
   const gpuLayers = Number(process.env.AIONE_GPU_LAYERS ?? "-1");
   const contextLength = Number(process.env.AIONE_CONTEXT_LENGTH ?? "4096");
 
-  AIOne.loadModel(modelPath, { gpuLayers, contextLength });
-  console.log(`Loaded AIOne model from ${modelPath}`);
+  log(`[model] loading path="${modelPath}" gpuLayers=${gpuLayers} contextLength=${contextLength}`);
+  const loadStart = performance.now();
 
   try {
-    console.log(`GPU device: ${AIOne.getGPUDeviceName()}`);
+    AIOne.loadModel(modelPath, { gpuLayers, contextLength });
   } catch (error) {
-    console.warn("Unable to query GPU device:", error);
+    const message = error instanceof Error ? error.message : String(error);
+    log(`[model] FAILED to load in ${Math.round(performance.now() - loadStart)}ms: ${message}`);
+    throw error;
+  }
+
+  log(`[model] loaded in ${Math.round(performance.now() - loadStart)}ms`);
+
+  try {
+    log(`[model] device=${AIOne.getGPUDeviceName()}`);
+  } catch (error) {
+    log(`[model] GPU query failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 } else {
-  console.log("AIONE_MODEL_PATH is not set; set it to a GGUF model path to enable generation.");
+  log(`[model] AIONE_MODEL_PATH is not set; generation disabled until a GGUF path is configured`);
 }
 
 const client = new Client({
@@ -188,15 +218,43 @@ const client = new Client({
 });
 
 client.once(Events.ClientReady, client => {
-  console.log(`Logged in as ${client.user.tag}`);
+  log(`[discord] logged in as ${client.user.tag} (id ${client.user.id}) in ${client.guilds.cache.size} guild(s)`);
+});
+
+client.on(Events.Warn, info => {
+  log(`[discord] warning: ${info}`);
+});
+
+client.on(Events.Error, error => {
+  log(`[discord] error: ${error.stack ?? error.message}`);
+});
+
+client.on(Events.ShardDisconnect, (event, shardId) => {
+  log(`[discord] shard ${shardId} disconnected (code ${event.code}${event.reason ? `: ${event.reason}` : ""})`);
+});
+
+client.on(Events.ShardReconnecting, (_event, shardId) => {
+  log(`[discord] shard ${shardId} reconnecting`);
+});
+
+client.on(Events.ShardError, (error, shardId) => {
+  log(`[discord] shard ${shardId} error: ${error.stack ?? error.message}`);
 });
 
 client.on(Events.MessageCreate, async (message) => {
   await logMessage(message);
 
-  if (message.author.bot) return; // ignore bots, including itself
+  const where = channelLabel(message);
+
+  if (message.author.bot) {
+    if (debug) log(`[msg] skip bot ${message.author.username} in ${where}`);
+    return; // ignore bots, including itself
+  }
 
   const wasMentioned = Boolean(client.user && message.mentions.users.has(client.user.id));
+  const prompt = message.content.replace(/<@!?\d+>/g, "").trim();
+
+  log(`[msg] ${message.author.username} in ${where}${wasMentioned ? " (ping)" : ""}: "${preview(prompt || "(no text)")}"`);
 
   let repliedToPing = false;
   async function sendMessage(content: string) {
@@ -209,14 +267,13 @@ client.on(Events.MessageCreate, async (message) => {
     await message.channel.send(content);
   }
 
-  const prompt = message.content.replace(/<@!?\d+>/g, "").trim();
-
   if (prompt.toLowerCase() === ".clear") {
-    historyByChannel.delete(message.channelId);
+    const hadHistory = historyByChannel.delete(message.channelId);
 
     if (AIOne.isLoaded())
       AIOne.clearContext();
 
+    log(`[clear] ${where}: history=${hadHistory ? "cleared" : "was empty"}, native context reset`);
     await sendMessage("Context cleared.");
     return;
   }
@@ -229,35 +286,66 @@ client.on(Events.MessageCreate, async (message) => {
       repliedTo = await message.channel.messages.fetch(reference.messageId);
     } catch {
       repliedTo = null;
+      if (debug) log(`[msg] could not fetch replied-to message ${reference.messageId}`);
     }
   }
 
   if (reference?.type === 0 && reference.messageId && !wasMentioned) {
     const replyingToSomeoneElse = !repliedTo || Boolean(client.user && repliedTo.author.id !== client.user.id);
-    if (replyingToSomeoneElse) return;
+    if (replyingToSomeoneElse) {
+      log(`[msg] skip: reply targets another user in ${where}`);
+      return;
+    }
   }
 
-  if (pingOnlyMode && !wasMentioned) return;
+  if (pingOnlyMode && !wasMentioned) {
+    if (debug) log(`[msg] skip: ping-only mode in ${where}`);
+    return;
+  }
 
   if (!prompt) {
+    log(`[msg] empty prompt in ${where}; sending usage hint`);
     await sendMessage(pingOnlyMode ? "Ping me with a prompt and I'll generate something." : "Send me a prompt and I'll generate something.");
     return;
   }
 
   if (!AIOne.isLoaded()) {
+    log(`[msg] model not loaded; refusing generation in ${where}`);
     await sendMessage("AIOne has no model loaded. Set AIONE_MODEL_PATH and restart the bot.");
     return;
   }
 
+  const history = historyByChannel.get(message.channelId) ?? [];
+  log(`[gen] start in ${where}: history=${history.length} message(s), maxTokens=128`);
+
   await message.channel.sendTyping();
 
   try {
-    const history = historyByChannel.get(message.channelId) ?? [];
     const contextualPrompt = formatUserPrompt(message, prompt, repliedTo);
     const chatMessages: ChatMessage[] = [...history, { role: "user", content: contextualPrompt }];
-    const rawResponse = stripReasoning(AIOne.generateChatWithReasoning(chatMessages, 128).output);
-    let response = stripSelfPrefix(collapseRepeatedLines(rawResponse));
-    if (!response || echoesUser(prompt, response)) response = fallbackResponse(prompt);
+    const genStart = performance.now();
+    const result = AIOne.generateChatWithReasoning(chatMessages, 128);
+    const genMs = Math.round(performance.now() - genStart);
+
+    if (debug && result.reasoning) {
+      log(`[gen] reasoning (${result.reasoning.length} chars): "${preview(result.reasoning)}"`);
+    }
+
+    const reasoned = stripReasoning(result.output);
+    const collapsed = collapseRepeatedLines(reasoned);
+    let response = stripSelfPrefix(collapsed);
+
+    log(`[gen] done in ${genMs}ms: raw=${result.output.length} chars, cleaned=${response.length} chars`);
+
+    let fallbackReason = "";
+    if (!response) fallbackReason = "empty output";
+    else if (echoesUser(prompt, response)) fallbackReason = "echoed user prompt";
+
+    if (fallbackReason) {
+      response = fallbackResponse(prompt);
+      log(`[gen] using fallback (${fallbackReason}): "${preview(response)}"`);
+    }
+
     const normalizedResponse = normalizeForDuplicate(response);
 
     let consecutiveRepeats = 0;
@@ -268,23 +356,33 @@ client.on(Events.MessageCreate, async (message) => {
       consecutiveRepeats += 1;
     }
 
-    if (consecutiveRepeats >= duplicateResponseHistoryDepth) return;
+    if (consecutiveRepeats >= duplicateResponseHistoryDepth) {
+      log(`[reply] suppressed duplicate (already sent ${consecutiveRepeats}x) in ${where}`);
+      return;
+    }
 
     const updatedHistory: ChatMessage[] = [...chatMessages, { role: "assistant", content: response }];
     historyByChannel.set(message.channelId, updatedHistory.slice(-maxHistoryMessages));
 
     const messageContent = response.length > 2000 ? `${response.slice(0, 1999)}…` : response;
+    log(`[reply] ${where}: "${preview(messageContent)}"`);
     await sendMessage(messageContent);
   } catch (error) {
+    log(`[error] generation failed in ${where}: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
     await sendMessage(`AIOne error: ${error instanceof Error ? error.message : String(error)}`);
-  }
-
-  if (!message.guild) {
-    // This is a DM
-    // await message.reply("Hey, you DMed me!");
   }
 });
 
-process.on("beforeExit", () => AIOne.unloadModel());
+process.on("beforeExit", () => {
+  log(`[model] unloading on exit`);
+  AIOne.unloadModel();
+});
 
-client.login(process.env.DISCORD_TOKEN);
+process.on("unhandledRejection", (reason) => {
+  log(`[process] unhandled rejection: ${reason instanceof Error ? reason.stack ?? reason.message : String(reason)}`);
+});
+
+client.login(process.env.DISCORD_TOKEN).catch(error => {
+  log(`[discord] login failed: ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
+});
