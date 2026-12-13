@@ -154,14 +154,18 @@ function contentWords(text: string) {
 function echoesUser(prompt: string, response: string) {
   const promptWords = contentWords(prompt);
   const responseWords = contentWords(response);
-  if (promptWords.size < 2 || responseWords.size < 2) return false;
+
+  // Short messages legitimately share words ("do you like pizza" -> "yeah,
+  // pizza is great"), so only flag real parroting, not normal conversation.
+  if (promptWords.size < 3 || responseWords.size < 3) return false;
 
   let overlap = 0;
   for (const word of responseWords) {
     if (promptWords.has(word)) overlap += 1;
   }
 
-  return overlap / Math.min(promptWords.size, responseWords.size) >= 0.6;
+  const union = promptWords.size + responseWords.size - overlap;
+  return overlap >= 3 && overlap / union >= 0.6;
 }
 
 function collapseRepeatedLines(text: string) {
