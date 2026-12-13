@@ -130,6 +130,26 @@ function stripReasoning(text: string) {
   return cleaned.trim();
 }
 
+/**
+ * Gemma-style channel control tokens sometimes leak into the visible text as
+ * `<|channel>thought\n<channel|>`. They are model control tokens, never part of
+ * a Discord message, so they are stripped unconditionally (even in order mode).
+ */
+function stripChannelTokens(text: string) {
+  return text
+    // Whole thought/analysis block: drop the markers and the hidden content.
+    .replace(/<\|channel\|?>\s*(?:thought|analysis|reasoning)s?[\s\S]*?(?:<channel\|>|<\|channel\|>|<\/channel>)/gi, "")
+    // Stray opening marker, optionally followed by its channel name.
+    .replace(/<\|channel\|?>\s*(?:thought|analysis|reasoning|final)?/gi, "")
+    // Any remaining closing/standalone marker, plus chat-template tokens.
+    .replace(/(?:<channel\|>|<\|channel\|>|<\/channel>)/gi, "")
+    .replace(/<\/?(?:start_of_turn|end_of_turn)>/gi, "")
+    .replace(/<\|?(?:start|end)_of_turn\|?>/gi, "")
+    .replace(/<\/?(?:bos|eos|pad)>/gi, "")
+    .replace(/<\|(?:bos|eos|pad)\|>/gi, "")
+    .trim();
+}
+
 function normalizeForDuplicate(text: string) {
   return text.replace(/\s+/g, " ").trim().toLowerCase();
 }
@@ -490,11 +510,18 @@ client.on(Events.MessageCreate, async (message) => {
       log(`[gen] reasoning (${result.reasoning.length} chars): "${preview(result.reasoning)}"`);
     }
 
+    // Control tokens like `<|channel>thought\n<channel|>` must never reach
+    // Discord, so they are removed before any other processing.
+    const rawOutput = stripChannelTokens(result.output);
+    if (rawOutput !== result.output.trim()) {
+      log(`[gen] stripped channel/control tokens from output`);
+    }
+
     // Explicit orders bypass the style filters: if someone says "say X" or
     // "repeat after me", we must not collapse it, strip a prefix, or fall back.
     let response = obeyStrictly
-      ? result.output.trim()
-      : stripSelfPrefix(collapseRepeatedLines(stripReasoning(result.output)));
+      ? rawOutput
+      : stripSelfPrefix(collapseRepeatedLines(stripReasoning(rawOutput)));
 
     log(`[gen] done in ${genMs}ms: raw=${result.output.length} chars, cleaned=${response.length} chars${obeyStrictly ? " (order: verbatim)" : ""}`);
 
