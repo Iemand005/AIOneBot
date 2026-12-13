@@ -8,7 +8,8 @@ const pingOnlyMode = process.env.AIONE_BOT_MODE === "ping-only";
 const debug = process.env.AIONE_DEBUG === "1";
 const maxEmojisInPrompt = (() => {
   const parsed = Number(process.env.AIONE_EMOJI_LIMIT ?? "20");
-  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : 20;
+  if (!Number.isFinite(parsed) || parsed < 0) return 20;
+  return Math.floor(parsed);
 })();
 const historyByChannel = new Map<string, ChatMessage[]>();
 const maxHistoryMessages = 20;
@@ -49,7 +50,7 @@ const emojiInfoCache = new Map<string, Promise<GuildEmojiInfo>>();
  * reliable than asking a model to copy 19-digit IDs.
  */
 async function getGuildEmojiInfo(guild: Guild | null): Promise<GuildEmojiInfo> {
-  if (!guild) return { prompt: "", byName: new Map() };
+  if (!guild || maxEmojisInPrompt === 0) return { prompt: "", byName: new Map() };
 
   const cached = emojiInfoCache.get(guild.id);
   if (cached) return cached;
