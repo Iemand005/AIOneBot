@@ -147,6 +147,15 @@ foxyz: nope, but foxyz can do a beach noise :3
 user: are you smart
 foxyz: nope, dumb fox :3`);
 
+// Log GPU device information (may not be available if native addon not rebuilt)
+let gpuName = "GPU info not available (rebuild native addon for GPU detection)";
+try {
+    gpuName = AIOne.getGPUDeviceName?.() ?? "GPU info not available";
+} catch (e) {
+    // native addon function not available - this is expected until rebuild
+}
+console.log(`GPU Device: ${gpuName}`);
+
 const modelPath = process.env.AIONE_MODEL_PATH;
 
 if (modelPath) {
